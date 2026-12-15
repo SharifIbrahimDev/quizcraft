@@ -1,6 +1,38 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { quizzes } from "./data.js";
+
+const RESULTS_KEY = "quizcraft-results";
+const MAX_RESULTS = 20;
+
+function readResults() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(RESULTS_KEY) || "[]");
+    if (!Array.isArray(stored)) return [];
+    return stored.filter((item) =>
+      item &&
+      typeof item.id === "string" &&
+      typeof item.quizTitle === "string" &&
+      Number.isFinite(item.score) &&
+      Number.isFinite(item.total) &&
+      item.total > 0 &&
+      item.score >= 0 &&
+      item.score <= item.total &&
+      typeof item.date === "string",
+    ).slice(0, MAX_RESULTS);
+  } catch {
+    return [];
+  }
+}
+
+function saveResult(result) {
+  try {
+    window.localStorage.setItem(RESULTS_KEY, JSON.stringify([result, ...readResults()].slice(0, MAX_RESULTS)));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function Layout({ children }) {
   return (
@@ -13,7 +45,7 @@ function Layout({ children }) {
             QuizCraft
           </Link>
           <nav aria-label="Primary navigation">
-            <NavLink to="/">Home</NavLink>
+            <NavLink to="/" end>Home</NavLink>
             <NavLink to="/quizzes">Quizzes</NavLink>
             <NavLink to="/results">Results</NavLink>
             <NavLink to="/about">About</NavLink>
@@ -23,7 +55,7 @@ function Layout({ children }) {
       <main id="main-content">{children}</main>
       <footer>
         <div className="container footer-inner">
-          <p>QuizCraft - Learn one answer at a time.</p>
+          <p>QuizCraft — Learn one answer at a time.</p>
           <p>Built with React and Vite</p>
         </div>
       </footer>
@@ -38,25 +70,24 @@ function HomePage() {
         <div>
           <p className="eyebrow">Quick learning challenges</p>
           <h1>Knowledge gets stronger with practice.</h1>
-          <p className="hero-copy">
-            Choose a quiz, test what you know, and keep track of every result.
-          </p>
+          <p className="hero-copy">Choose a quiz, test what you know, and keep track of every result.</p>
           <Link className="primary-button" to="/quizzes">Browse quizzes</Link>
         </div>
-        <div className="hero-card" aria-label="Quiz summary">
+        <div className="hero-card" aria-label={`${quizzes.length} quizzes available`}>
           <strong>{quizzes.length}</strong>
           <span>ready-to-play quizzes</span>
         </div>
       </section>
       <section className="container featured" aria-labelledby="featured-heading">
-        <h2 id="featured-heading">Popular topics</h2>
+        <p className="eyebrow">Start learning</p>
+        <h2 id="featured-heading">Explore quiz topics</h2>
         <div className="card-grid">
           {quizzes.map((quiz) => (
             <article className="topic-card" key={quiz.id}>
               <p className="card-category">{quiz.category}</p>
               <h3>{quiz.title}</h3>
               <p>{quiz.description}</p>
-              <Link to={`/quiz/${quiz.id}`}>Start quiz <span aria-hidden="true">&rarr;</span></Link>
+              <Link to={`/quiz/${quiz.id}`}>Start quiz <span aria-hidden="true">→</span></Link>
             </article>
           ))}
         </div>
@@ -70,41 +101,41 @@ function QuizListPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setLoading(false), 300);
+    const timer = window.setTimeout(() => setLoading(false), 250);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const matches = quizzes.filter((quiz) =>
-    `${quiz.title} ${quiz.category}`.toLowerCase().includes(search.toLowerCase()),
-  );
+  const matches = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return quizzes;
+    return quizzes.filter((quiz) =>
+      `${quiz.title} ${quiz.category} ${quiz.description}`.toLowerCase().includes(term),
+    );
+  }, [search]);
 
   return (
     <Layout>
       <section className="container page-section">
         <p className="eyebrow">Quiz library</p>
         <h1>Find a challenge</h1>
-        <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}>
+        <div className="search-form" role="search">
           <label htmlFor="quiz-search">Search quizzes</label>
-          <input
-            id="quiz-search"
-            type="search"
-            value={search}
+          <input id="quiz-search" type="search" value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by title or topic"
-          />
-        </form>
-
+            placeholder="Search by title, topic or description" />
+        </div>
         {loading ? (
-          <p className="status" role="status">Loading quizzes...</p>
+          <p className="status" role="status">Loading quizzes…</p>
         ) : matches.length === 0 ? (
-          <p className="empty-state" role="status">No quizzes match your search.</p>
+          <p className="empty-state" role="status">No quizzes match “{search}”. Try another keyword.</p>
         ) : (
           <div className="card-grid quiz-grid">
             {matches.map((quiz) => (
               <article className="topic-card" key={quiz.id}>
                 <p className="card-category">{quiz.category}</p>
                 <h2>{quiz.title}</h2>
-                <p>{quiz.questions.length} questions</p>
+                <p>{quiz.description}</p>
+                <p className="question-count">{quiz.questions.length} questions</p>
                 <Link className="secondary-button" to={`/quiz/${quiz.id}`}>Take quiz</Link>
               </article>
             ))}
@@ -122,6 +153,12 @@ function QuizPage() {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [selected, setSelected] = useState("");
+
+  useEffect(() => {
+    setIndex(0);
+    setAnswers([]);
+    setSelected("");
+  }, [id]);
 
   if (!quiz) {
     return (
@@ -142,9 +179,8 @@ function QuizPage() {
 
     const nextAnswers = [...answers, selected];
     if (index === quiz.questions.length - 1) {
-      const score = nextAnswers.filter((answer, answerIndex) =>
-        answer === quiz.questions[answerIndex].answer,
-      ).length;
+      const score = nextAnswers.reduce((total, answer, answerIndex) =>
+        total + Number(answer === quiz.questions[answerIndex].answer), 0);
       const result = {
         id: `${quiz.id}-${Date.now()}`,
         quizTitle: quiz.title,
@@ -152,9 +188,8 @@ function QuizPage() {
         total: quiz.questions.length,
         date: new Date().toISOString(),
       };
-      const previous = JSON.parse(localStorage.getItem("quizcraft-results") || "[]");
-      localStorage.setItem("quizcraft-results", JSON.stringify([result, ...previous].slice(0, 20)));
-      navigate("/results", { state: { latest: result } });
+      const saved = saveResult(result);
+      navigate("/results", { state: { latest: result, saved } });
       return;
     }
 
@@ -170,7 +205,7 @@ function QuizPage() {
           <p>{quiz.category}</p>
           <p>Question {index + 1} of {quiz.questions.length}</p>
         </div>
-        <progress value={index + 1} max={quiz.questions.length}>
+        <progress aria-label="Quiz progress" value={index + 1} max={quiz.questions.length}>
           {index + 1} of {quiz.questions.length}
         </progress>
         <form className="question-card" onSubmit={submitAnswer}>
@@ -179,13 +214,8 @@ function QuizPage() {
             <legend>Choose one answer</legend>
             {question.options.map((option) => (
               <label className={`answer-option ${selected === option ? "selected" : ""}`} key={option}>
-                <input
-                  type="radio"
-                  name="answer"
-                  value={option}
-                  checked={selected === option}
-                  onChange={(event) => setSelected(event.target.value)}
-                />
+                <input type="radio" name="answer" value={option} checked={selected === option}
+                  onChange={(event) => setSelected(event.target.value)} />
                 <span>{option}</span>
               </label>
             ))}
@@ -200,13 +230,16 @@ function QuizPage() {
 }
 
 function ResultsPage() {
-  const [results, setResults] = useState(() =>
-    JSON.parse(localStorage.getItem("quizcraft-results") || "[]"),
-  );
+  const location = useLocation();
+  const [results, setResults] = useState(readResults);
+  const latest = location.state?.latest;
 
   function clearResults() {
-    localStorage.removeItem("quizcraft-results");
-    setResults([]);
+    try {
+      window.localStorage.removeItem(RESULTS_KEY);
+    } finally {
+      setResults([]);
+    }
   }
 
   const average = useMemo(() => {
@@ -221,16 +254,25 @@ function ResultsPage() {
       <section className="container page-section">
         <p className="eyebrow">Your progress</p>
         <h1>Quiz results</h1>
+        {latest && (
+          <div className="latest-result" role="status">
+            <p className="eyebrow">Latest attempt</p>
+            <h2>{latest.quizTitle}</h2>
+            <p className="latest-score">{latest.score} / {latest.total}</p>
+            <p>{Math.round((latest.score / latest.total) * 100)}% score</p>
+            {!location.state?.saved && <p className="field-error">This result could not be saved in this browser. You can still view this score now.</p>}
+          </div>
+        )}
         {results.length === 0 ? (
           <div className="empty-state">
-            <h2>No results yet</h2>
-            <p>Complete a quiz to add it to your history.</p>
+            <h2>No saved results yet</h2>
+            <p>Complete a quiz to build your practice history.</p>
             <Link className="secondary-button" to="/quizzes">Choose a quiz</Link>
           </div>
         ) : (
           <>
             <div className="stats-row" aria-label="Result summary">
-              <article><strong>{results.length}</strong><span>attempts</span></article>
+              <article><strong>{results.length}</strong><span>saved attempts</span></article>
               <article><strong>{average}%</strong><span>average score</span></article>
             </div>
             <div className="results-list">
@@ -238,9 +280,9 @@ function ResultsPage() {
                 <article key={result.id}>
                   <div>
                     <h2>{result.quizTitle}</h2>
-                    <p>{new Date(result.date).toLocaleDateString()}</p>
+                    <p>{Number.isNaN(Date.parse(result.date)) ? "Date unavailable" : new Date(result.date).toLocaleDateString()}</p>
                   </div>
-                  <strong>{result.score}/{result.total}</strong>
+                  <strong>{result.score}/{result.total} ({Math.round((result.score / result.total) * 100)}%)</strong>
                 </article>
               ))}
             </div>
@@ -257,19 +299,16 @@ function AboutPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState({});
-  const [sent, setSent] = useState(false);
+  const [validated, setValidated] = useState(false);
 
   function handleSubmit(event) {
     event.preventDefault();
     const nextErrors = {};
     if (!name.trim()) nextErrors.name = "Please enter your name.";
-    if (!/^\S+@\S+\.\S+$/.test(email)) nextErrors.email = "Enter a valid email address.";
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) nextErrors.email = "Enter a valid email address.";
     if (message.trim().length < 10) nextErrors.message = "Write at least 10 characters.";
     setErrors(nextErrors);
-
-    if (Object.keys(nextErrors).length === 0) {
-      setSent(true);
-    }
+    setValidated(Object.keys(nextErrors).length === 0);
   }
 
   return (
@@ -278,31 +317,26 @@ function AboutPage() {
         <div>
           <p className="eyebrow">About QuizCraft</p>
           <h1>A simple study companion.</h1>
-          <p>
-            QuizCraft makes short practice sessions accessible for students and
-            curious learners. It works without an account and keeps recent results
-            in your browser.
-          </p>
+          <p>QuizCraft makes short practice sessions accessible for students and curious learners. It works without an account and keeps recent results in your browser.</p>
+          <p className="privacy-note">Your quiz history is stored locally in this browser. It is not synced to an account or server.</p>
         </div>
         <form className="contact-form" onSubmit={handleSubmit} noValidate>
           <h2>Send feedback</h2>
-          {sent ? (
-            <p className="success" role="status">Thank you. Your feedback was received.</p>
+          <p className="form-note">Demo form: your entries are validated in this browser but are not sent or stored.</p>
+          {validated ? (
+            <p className="success" role="status">Your feedback passed the form checks. This demo does not submit messages to a server.</p>
           ) : (
             <>
               <label htmlFor="feedback-name">Name</label>
-              <input id="feedback-name" value={name} onChange={(event) => setName(event.target.value)} />
-              {errors.name && <p className="field-error" role="alert">{errors.name}</p>}
-
+              <input id="feedback-name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "name-error" : undefined} />
+              {errors.name && <p id="name-error" className="field-error" role="alert">{errors.name}</p>}
               <label htmlFor="feedback-email">Email</label>
-              <input id="feedback-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-              {errors.email && <p className="field-error" role="alert">{errors.email}</p>}
-
+              <input id="feedback-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "email-error" : undefined} />
+              {errors.email && <p id="email-error" className="field-error" role="alert">{errors.email}</p>}
               <label htmlFor="feedback-message">Message</label>
-              <textarea id="feedback-message" rows="4" value={message} onChange={(event) => setMessage(event.target.value)} />
-              {errors.message && <p className="field-error" role="alert">{errors.message}</p>}
-
-              <button className="primary-button" type="submit">Send feedback</button>
+              <textarea id="feedback-message" rows="4" value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? "message-error" : undefined} />
+              {errors.message && <p id="message-error" className="field-error" role="alert">{errors.message}</p>}
+              <button className="primary-button" type="submit">Validate feedback</button>
             </>
           )}
         </form>
