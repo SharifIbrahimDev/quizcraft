@@ -1,5 +1,5 @@
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkBlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #17233c;
   background: #f6f8fc;
   font-synthesis: none;
@@ -95,4 +95,18 @@ footer { background: #183153; color: #fff; }
   .about-layout { grid-template-columns: 1fr; gap: 32px; }
   .stats-row { grid-template-columns: 1fr 1fr; }
   .footer-inner { flex-direction: column; justify-content: center; text-align: center; }
+}
+
+
+/* Capstone refinements */
+.question-count { font-size: .9rem; font-weight: 700; }
+.latest-result { margin: 24px 0; padding: 24px; border: 1px solid #b9d5c5; border-radius: 16px; background: #f0faf4; }
+.latest-result h2 { margin: 4px 0; }
+.latest-result .eyebrow { margin: 0; }
+.latest-score { margin: 8px 0 0; font-size: 2.5rem; line-height: 1.1; font-weight: 800; color: #174b32; }
+.form-note, .privacy-note { color: #526179; line-height: 1.6; }
+.contact-form input[aria-invalid="true"], .contact-form textarea[aria-invalid="true"] { border-color: #a12d2d; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #e48a34; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
